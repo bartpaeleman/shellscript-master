@@ -68,6 +68,143 @@ _qnap_backup_file() {
     fi
 }
 
+_qnap_extract_scripter_blocks() {
+    local src="$1"
+    awk '
+        /# >>> scripter(-[a-zA-Z0-9_]+)? >>>/ { in_blk=1; print; next }
+        /# <<< scripter(-[a-zA-Z0-9_]+)? <<</ { if (in_blk) { print; in_blk=0 }; next }
+        in_blk { print }
+    ' "$src"
+}
+
+_qnap_write_block_to_target() {
+    local block_file="$1" dest="$2"
+    _qnap_backup_file "$dest" || return 1
+    local tmp; tmp="$(mktemp)"
+    awk '
+        /# >>> scripter(-[a-zA-Z0-9_]+)? >>>/ { skip=1; next }
+        /# <<< scripter(-[a-zA-Z0-9_]+)? <<</ { skip=0; next }
+        !skip { print }
+    ' "$dest" > "$tmp"
+    printf "\n" >> "$tmp"
+    cat "$block_file" >> "$tmp"
+    if [[ -w "$dest" ]]; then
+        mv "$tmp" "$dest"
+        ui_ok "Scripter-blok weggeschreven naar $dest"
+    elif command -v sudo >/dev/null 2>&1 && [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
+        sudo mv "$tmp" "$dest"
+        ui_ok "Scripter-blok (sudo) weggeschreven naar $dest"
+    else
+        rm -f "$tmp"
+        ui_err "Geen schrijfrechten voor $dest."
+        return 1
+    fi
+}
+
+_qnap_copy_block_to_sessions() {
+    local src="$1"
+    ui_clear_screen
+    ui_header "KOPIEER SCRIPTER-BLOK NAAR SESSION FILES" "Bron: ${CYAN}${src}${NC}"
+
+    local block_tmp; block_tmp="$(mktemp)"
+    _qnap_extract_scripter_blocks "$src" > "$block_tmp"
+    if [[ ! -s "$block_tmp" ]]; then
+        rm -f "$block_tmp"
+        ui_warn "Geen scripter-blok (# >>> scripter... >>>) gevonden in $src."
+        ui_pause
+        return 0
+    fi
+
+    local cur_user="${USER:-$(id -un 2>/dev/null || echo unknown)}"
+    local cur_uid="${EUID:-$(id -u 2>/dev/null || echo 1000)}"
+    local cur_shell="${SHELL##*/}"
+    [[ -z "$cur_shell" ]] && cur_shell="sh"
+
+    local writable_sessions=()
+    local f
+    for f in /root/.profile /root/.bashrc /etc/profile /etc/bashrc; do
+        if [[ -f "$f" && -w "$f" ]]; then
+            writable_sessions+=("$f")
+        fi
+    done
+
+    if [[ ${#writable_sessions[@]} -eq 0 ]]; then
+        rm -f "$block_tmp"
+        ui_warn "Geen beschrijfbare (WRITABLE) SESSION files gevonden voor account '${cur_user}'."
+        ui_pause
+        return 0
+    fi
+
+    # Bepaal de meest ideale keuze voor dit QNAP-systeem en huidige account
+    local ideal_file=""
+    local pref_list=()
+    if [[ "$cur_uid" -eq 0 ]]; then
+        pref_list=(/root/.profile /root/.bashrc /etc/profile /etc/bashrc)
+    else
+        pref_list=(/etc/profile /etc/bashrc /root/.profile /root/.bashrc)
+    fi
+    local pf wf
+    for pf in "${pref_list[@]}"; do
+        for wf in "${writable_sessions[@]}"; do
+            if [[ "$wf" == "$pf" ]]; then
+                ideal_file="$wf"
+                break 2
+            fi
+        done
+    done
+
+    ui_info "Account: ${CYAN}${cur_user}${NC} (UID ${cur_uid}, shell: ${cur_shell})"
+    if [[ -n "$ideal_file" ]]; then
+        ui_info "Ideale keuze: ${GREEN}${ideal_file}${NC}"
+    fi
+    printf "\n"
+
+    local idx=1
+    local tag
+    for wf in "${writable_sessions[@]}"; do
+        tag="${GREEN}[WRITABLE]${NC}"
+        if [[ "$wf" == "$ideal_file" ]]; then
+            tag="${tag} ${CYAN}[AANBEVOLEN]${NC}"
+        fi
+        printf "  %b%2d)%b %-20s %b\n" "${CYAN}${BOLD}" "$idx" "${NC}" "$wf" "$tag"
+        ((idx++))
+    done
+    printf "  %b A)%b Alle bovenstaande WRITABLE session files\n" "${CYAN}${BOLD}" "${NC}"
+    printf "  %b 0)%b Terug\n\n" "${CYAN}${BOLD}" "${NC}"
+
+    local sel=""
+    ui_prompt_input sel "Kies doel(en) (bijv. 1, 1 2, 1,2 of A)" || { rm -f "$block_tmp"; return 0; }
+
+    local targets=()
+    if [[ "$sel" == "A" || "$sel" == "a" ]]; then
+        targets=("${writable_sessions[@]}")
+    else
+        local clean_sel="${sel//,/ }"
+        local token
+        for token in $clean_sel; do
+            if [[ "$token" =~ ^[0-9]+$ ]] && [[ "$token" -ge 1 && "$token" -le ${#writable_sessions[@]} ]]; then
+                targets+=("${writable_sessions[$((token-1))]}")
+            else
+                ui_warn "Ongeldige keuze genegeerd: $token"
+            fi
+        done
+    fi
+
+    if [[ ${#targets[@]} -eq 0 ]]; then
+        rm -f "$block_tmp"
+        ui_cancel_msg
+        ui_pause
+        return 0
+    fi
+
+    local t
+    for t in "${targets[@]}"; do
+        _qnap_write_block_to_target "$block_tmp" "$t"
+    done
+    rm -f "$block_tmp"
+    ui_pause
+}
+
 _qnap_file_actions() {
     local target="$1"
     while true; do
@@ -76,6 +213,7 @@ _qnap_file_actions() {
         ui_item "1" "Openen & bewerken in editor" "Met automatische .bak backup"
         ui_item "2" "Toon huidige scripter-regels" "Preview met regelnummers"
         ui_item "3" "Verwijder scripter-blok"      "Veilige opschoning + backup"
+        ui_item "4" "Kopieer scripter-blok naar SESSION" "Schrijf naar WRITABLE session file(s)"
         ui_item "0" "Terug"                        ""
         printf "\n"
         local act=""
@@ -103,9 +241,9 @@ _qnap_file_actions() {
                     _qnap_backup_file "$target" || { ui_pause; continue; }
                     local tmp; tmp="$(mktemp)"
                     awk '
-                        /# >>> scripter(-hub)? >>>/ { skip=1; next }
-                        /# <<< scripter(-hub)? <<</ { skip=0; next }
-                        !skip && $0 !~ /scriptmaster/ { print }
+                        /# >>> scripter(-[a-zA-Z0-9_]+)? >>>/ { skip=1; next }
+                        /# <<< scripter(-[a-zA-Z0-9_]+)? <<</ { skip=0; next }
+                        !skip && $0 !~ /(scripter|SCRIPTER_HOME|scriptmaster)/ { print }
                     ' "$target" > "$tmp"
                     if [[ -w "$target" ]]; then
                         mv "$tmp" "$target"
@@ -118,6 +256,9 @@ _qnap_file_actions() {
                     ui_ok "Scripter-blok verwijderd uit $target."
                 fi
                 ui_pause
+                ;;
+            4)
+                _qnap_copy_block_to_sessions "$target"
                 ;;
             0|q|Q) break ;;
             *) ui_warn "Invalid choice."; ui_pause ;;
