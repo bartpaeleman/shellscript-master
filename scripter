@@ -151,9 +151,11 @@ route_module() {
             elif [[ "${1:-}" == "aliases" || "${1:-}" == "alias" ]]; then
                 source "$ROOT_DIR/.core/aliases.sh"
                 alias_manager_menu
-            else
+            elif [[ -f "$ROOT_DIR/modules/macos/macsystem/${1%.sh}.sh" ]]; then
                 local sub="$1"; shift
                 _run_tool "$ROOT_DIR/modules/macos/macsystem/${sub%.sh}.sh" "$@"
+            else
+                _run_tool "$ROOT_DIR/modules/macos/macsystem/macmanager.sh" "$@"
             fi
             ;;
         networkmaster|net|n)           _run_tool "$ROOT_DIR/modules/macos/security/networkmaster" "$@" ;;
