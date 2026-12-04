@@ -7,6 +7,7 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 [[ -z "${OS_TYPE:-}" ]] && source "$ROOT_DIR/.core/os_detect.sh"
 source "$ROOT_DIR/.core/ui.sh"
 source "$ROOT_DIR/.core/aliases.sh"
+source "$ROOT_DIR/.core/tree.sh"
 
 qnap_container_status() {
     echo "=== QNAP Container Station Status ==="
@@ -324,6 +325,7 @@ qnap_menu() {
         ui_item "3" "Entware update"               "opkg update && opkg upgrade"
         ui_item "4" "Persistence Scanner / Editor" "Scan & edit QNAP profiles/autorun"
         ui_item "5" "Alias Manager"                "Presets (PRD/DEV/TST, pyvenv) & custom"
+        ui_item "6" "Directory Tree"               "Mappenstructuur (pwd of gekozen pad)"
         ui_item "0" "Terug"                        ""
         printf "\n"
         local choice=""
@@ -334,6 +336,7 @@ qnap_menu() {
             3) ui_run_safe "Entware update" qnap_entware_update ;;
             4) ui_run_safe "Persistence Scanner" qnap_persistence_scan ;;
             5) alias_manager_menu ;;
+            6) ui_run_safe "Directory Tree" tree_run_dir ;;
             0|q|Q) break ;;
             *) ui_warn "Invalid choice."; ui_pause ;;
         esac
@@ -347,9 +350,10 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
         entware|update)    qnap_entware_update ;;
         scan|persistence)  qnap_persistence_scan ;;
         aliases|alias)     alias_manager_menu ;;
+        tree)              shift; tree_run_dir "${1:-}" ;;
         menu)              qnap_menu ;;
         --help|-h)
-            echo "Usage: scripter -q {containers|cleanup|entware|persistence|aliases|menu}"
+            echo "Usage: scripter -q {containers|cleanup|entware|persistence|aliases|tree [dir]|menu}"
             ;;
         *)
             echo "Unknown subcommand: $1"
