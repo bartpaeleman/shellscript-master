@@ -2,6 +2,12 @@
 
 ## [1.2.0] - 2026-11-21
 
+### Directory Tree in `macmaster` & `qnapmaster` (`.core/tree.sh`, `macmanager.sh`, `qnapmaster.sh`, `scripter`)
+- **`.core/tree.sh`**: Nieuwe gedeelde cross-platform directory tree helper (`tree_run_dir [dir]`, gebaseerd op UNIX TREE v2.3) met `ui_read_path` uit `.core/ui.sh` (standaard `pwd` bij `[Enter]`, `[Tab]` pad-autocomplete, tilde-expansie en `0`-annulering), subshell-veilige `cd`, `pipefail`-veilige afhandeling voor lege mappen (`-> no sub-directories`) en filtering van `.:` op GNU/BusyBox `ls -R`.
+- **`modules/qnap/qnapmaster.sh`**: Optie `6) Directory Tree` toegevoegd aan `qnap_menu()` (via `ui_run_safe`) en CLI-subcommando `tree [dir]` (`./scripter -q tree [dir]`).
+- **`modules/macos/macsystem/macmanager.sh`**: Optie `8) Directory Tree` toegevoegd aan `mac_menu()` (via `ui_run_safe`), CLI-subcommando `tree [dir]` (`./scripter -m tree [dir]`) en `show_help` bijgewerkt.
+- **`scripter`**: `macmaster` CLI-routing bijgewerkt zodat subcommando's zonder los `.sh`-bestand (zoals `tree`, `crontab`, `cache`, `sweep`) netjes worden doorgestuurd naar `macmanager.sh`.
+
 ### `gitmaster` Cloud Patch Selector & 3-Way Apply (`modules/common/git_cloud_patch.sh`, `modules/common/git/gitmaster.sh`)
 - **`modules/common/git_cloud_patch.sh`**: Nieuw cross-platform (`[UNI]`) modulebestand met `git_apply_cloud_patch([patch_file], [target_branch])`, geconverteerd vanuit `apply-cloud-patch.sh` (zonder top-level `set -euo pipefail`, `exit` vervangen door `return` voor `ui_run_safe`, Tab-autocomplete met `BASH_VERSION` + `-t 0` check, POSIX `sed` zonder `-E`, cross-platform `stat -f` / `date -r` fallback, `0`-annulering, branch-selector `N`/`M`/bestaand, dubbele `diff --git`-detectie, `git apply --check` + `--3way`, commit, push en auto-cleanup).
 - **`modules/common/git/gitmaster.sh`**: `git_cloud_patch.sh` gesourced, optie `Apply .patch` toegevoegd aan `git_sub_workflow` (optie `4`) en `git_sub_branches` (optie `8`, binnen 28-rijen limiet), en CLI-subcommando `patch` / `apply-patch` (`./scripter -g patch [file] [branch]`) + `show_help` bijgewerkt (24 -> 25 functies).

@@ -8,6 +8,7 @@ ROOT_DIR="$(cd "$MACSYSTEM_DIR/../../.." && pwd)"
 source "$ROOT_DIR/.core/os_detect.sh"
 source "$ROOT_DIR/.core/ui.sh"
 source "$ROOT_DIR/.core/aliases.sh"
+source "$ROOT_DIR/.core/tree.sh"
 
 show_help() {
     ui_header "MAC SYSTEM CONTROL PANEL" "System : ${CYAN}${OS_TYPE}${NC}"
@@ -20,6 +21,7 @@ show_help() {
     printf "  uninstall       5) Verwijder Applicatie\n"
     printf "  sweep           6) Network Sweep\n"
     printf "  aliases         7) Alias Manager (Target Selector, Presets, Legacy Cleanup)\n"
+    printf "  tree [dir]      8) Directory Tree (pwd of gekozen pad)\n"
     printf "  --help, -h         Show this help\n"
 }
 
@@ -44,6 +46,7 @@ mac_menu() {
         ui_item "5" "Verwijder Applicatie"  "Volledige app-verwijdering"
         ui_item "6" "Network Sweep"         "Snelle netwerk-sweep"
         ui_item "7" "Alias Manager"         "Profielen, Presets & Legacy cleanup"
+        ui_item "8" "Directory Tree"        "Mappenstructuur (pwd of gekozen pad)"
         ui_item "0" "Terug"                 ""
         printf "\n"
         local choice=""
@@ -56,6 +59,7 @@ mac_menu() {
             5) ui_run_safe "Verwijder Applicatie" "$MACSYSTEM_DIR/uninstall.sh" ;;
             6) ui_run_safe "Network Sweep" _run_net_sweep ;;
             7) alias_manager_menu ;;
+            8) ui_run_safe "Directory Tree" tree_run_dir ;;
             0|q|Q) break ;;
             *) ui_warn "Invalid choice."; ui_pause ;;
         esac
@@ -71,6 +75,7 @@ case "${1:-menu}" in
     uninstall)      "$MACSYSTEM_DIR/uninstall.sh" ;;
     sweep)          _run_net_sweep ;;
     aliases|alias)  alias_manager_menu ;;
+    tree)           shift; tree_run_dir "${1:-}" ;;
     menu)           mac_menu ;;
     *)              ui_err "Unknown subcommand: $1"; show_help; exit 1 ;;
 esac
