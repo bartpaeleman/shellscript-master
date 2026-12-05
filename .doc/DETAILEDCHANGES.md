@@ -2,6 +2,11 @@
 
 ## [1.2.0] - 2026-11-21
 
+### `gitmaster` & Cloud Patch Applier: Volledig negeren van `*.patch` bestanden (`git_cloud_patch.sh`, `gitmaster.sh`, `apply-cloud-patch.sh`)
+- **Oorzaak**: `git status --porcelain` plaatst bestandsnamen met spaties of haakjes (zoals `0001-Add-dash-kalender-dashboard-with-CSV-JSON-support (2).patch`) tussen dubbele aanhalingstekens (`?? "... (2).patch"`), waardoor `grep -v '\.patch$'` ze niet wegfilterde en onterecht een dirty-tree waarschuwing gaf. Ook submappen met alleen `.patch`-bestanden werden niet gefilterd.
+- **`modules/common/git_cloud_patch.sh` & `apply-cloud-patch.sh`**: Helpers `_gcp_status_no_patches` / `status_no_patches` en `_gcp_stage_no_patches` toegevoegd op basis van `git status --porcelain -uall -- ':(top)' ':(top,exclude)*.patch' ':(top,exclude)*.PATCH'` (met POSIX `grep -iv '\.patch$'` + `grep -iv '\.patch"$'` fallback), `git add -A -- ':(top)' ':(top,exclude)*.patch'`, `git diff --cached --name-only` commit-check, `--exclude='*.patch'` / `--exclude='*.PATCH'` bij `git apply`, en `-e "*.PATCH"` bij `git clean`.
+- **`modules/common/git/gitmaster.sh`**: `opt_quick_commit_push` en `opt_merge_to_main` bijgewerkt zodat `*.patch`-bestanden in doelrepositories zonder `.gitignore`-regel niet als dirty worden gemeld, niet worden gestasht en nooit per ongeluk worden gecommit.
+
 ### Directory Tree in `macmaster` & `qnapmaster` (`.core/tree.sh`, `macmanager.sh`, `qnapmaster.sh`, `scripter`)
 - **`.core/tree.sh`**: Nieuwe gedeelde cross-platform directory tree helper (`tree_run_dir [dir]`, gebaseerd op UNIX TREE v2.3) met `ui_read_path` uit `.core/ui.sh` (standaard `pwd` bij `[Enter]`, `[Tab]` pad-autocomplete, tilde-expansie en `0`-annulering), subshell-veilige `cd`, `pipefail`-veilige afhandeling voor lege mappen (`-> no sub-directories`) en filtering van `.:` op GNU/BusyBox `ls -R`.
 - **`modules/qnap/qnapmaster.sh`**: Optie `6) Directory Tree` toegevoegd aan `qnap_menu()` (via `ui_run_safe`) en CLI-subcommando `tree [dir]` (`./scripter -q tree [dir]`).

@@ -226,8 +226,17 @@ printf "\n${CYAN}=== Uitvoering ===${NC}\n"
 printf "Patch file : ${GREEN}%s${NC} (%s bytes)\n" "$(basename "$PATCH_FILE")" "$(wc -c < "$PATCH_FILE" | tr -d ' ')"
 printf "Doelbranch : ${GREEN}%s${NC}\n\n" "$TARGET_BRANCH"
 
+status_no_patches() {
+    _out=""
+    if _out="$(git status --porcelain -uall -- ':(top)' ':(top,exclude)*.patch' ':(top,exclude)*.PATCH' 2>/dev/null)"; then
+        printf '%s\n' "$_out" | grep -v '^$' | grep -iv '\.patch$' | grep -iv '\.patch"$' || true
+    else
+        git status --porcelain -uall 2>/dev/null | grep -iv '\.patch$' | grep -iv '\.patch"$' || true
+    fi
+}
+
 # 5. Controleer of er geen onbedoelde lokale wijzigingen of UU-conflictresten openstaan
-DIRTY_FILES="$(git status --porcelain | grep -v '\.patch$' || true)"
+DIRTY_FILES="$(status_no_patches)"
 if [ -n "$DIRTY_FILES" ]; then
     printf "${YELLOW}[WAARSCHUWING]${NC} De repository bevat niet-gecommitte wijzigingen of conflict-resten:\n"
     printf "%s\n\n" "$DIRTY_FILES"
@@ -238,7 +247,7 @@ if [ -n "$DIRTY_FILES" ]; then
             git am --abort 2>/dev/null || true
             git merge --abort 2>/dev/null || true
             git reset --hard HEAD
-            git clean -fd -e "*.patch" -e "apply-cloud-patch.sh"
+            git clean -fd -e "*.patch" -e "*.PATCH" -e "apply-cloud-patch.sh"
             printf "${GREEN}[OK]${NC} Werkdirectory schoongemaakt.\n"
             ;;
         *)
@@ -276,27 +285,29 @@ if [ "$(grep '^diff --git' "$PATCH_FILE" | sort | uniq -d | wc -l)" -gt 0 ]; the
 fi
 
 # Probeer eerst schoon, daarna 3-way (slaat reeds gemergede commits automatisch over)
-if git apply --check --whitespace=nowarn "$PATCH_FILE" 2>/dev/null; then
-    git apply --whitespace=nowarn "$PATCH_FILE"
+if git apply --check --exclude='*.patch' --exclude='*.PATCH' --whitespace=nowarn "$PATCH_FILE" 2>/dev/null; then
+    git apply --exclude='*.patch' --exclude='*.PATCH' --whitespace=nowarn "$PATCH_FILE"
     printf "${GREEN}[OK]${NC} Patch schoon toegepast.\n"
     PATCH_APPLIED=1
-elif git apply --3way --whitespace=nowarn "$PATCH_FILE"; then
+elif git apply --3way --exclude='*.patch' --exclude='*.PATCH' --whitespace=nowarn "$PATCH_FILE"; then
     printf "${GREEN}[OK]${NC} Patch toegepast via 3-way merge (reeds aanwezige wijzigingen overgeslagen).\n"
     PATCH_APPLIED=1
 else
     printf "${RED}[CONFLICT]${NC} Handmatige conflictresolutie nodig (zoek op '<<<<<<<').\n"
-    printf "Los de conflicten op in de onderstaande bestanden, voer 'git add -A && git commit' uit, en push daarna:\n"
-    git status -s | grep -v '\.patch$' || true
+    printf "Los de conflicten op in de onderstaande bestanden, voer 'git add -A -- \":(top)\" \":(top,exclude)*.patch\" && git commit' uit, en push daarna:\n"
+    status_no_patches
     printf "\n  git push -u origin %s\n" "$TARGET_BRANCH"
     exit 1
 fi
 
 # 9. Commit de toegepaste wijzigingen (indien er netto nog nieuwe wijzigingen overbleven)
 if [ "$PATCH_APPLIED" -eq 1 ]; then
-    git add -A
-    git reset -- "$PATCH_FILE" 2>/dev/null || true
+    if ! git add -A -- ':(top)' ':(top,exclude)*.patch' ':(top,exclude)*.PATCH' 2>/dev/null; then
+        git add -A
+    fi
+    git reset -q -- ':(top)*.patch' ':(top)*.PATCH' 2>/dev/null || git reset -q -- '*.patch' '*.PATCH' 2>/dev/null || true
 
-    if [ -n "$(git status --porcelain | grep -v '\.patch$' || true)" ]; then
+    if [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
         PATCH_SUBJECT="$(grep -m 1 '^Subject:' "$PATCH_FILE" | sed -E 's/^Subject:[[:space:]]*(\[PATCH[^]]*\][[:space:]]*)?//' || true)"
         if [ -z "$PATCH_SUBJECT" ]; then
             PATCH_SUBJECT="feat: apply cloud patch $(basename "$PATCH_FILE" .patch)"

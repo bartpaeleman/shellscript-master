@@ -198,12 +198,16 @@ opt_checkout() {
 opt_quick_commit_push() {
     _require_repo || return 1
     ui_section "CHANGED FILES PREVIEW"
-    git status -s
+    _gcp_status_no_patches
     ui_confirm_action "Stage all & commit?" || return 0
     local msg=""
     ui_prompt_input msg "Commit message" || return 0
     [[ -z "$msg" ]] && { ui_cancel_msg; return 0; }
-    git add . && git commit -m "$msg" && git push -u origin "$(_current_branch)"
+    if ! git add -- . ':(exclude)*.patch' ':(exclude)*.PATCH' 2>/dev/null; then
+        git add .
+    fi
+    git reset -q -- ':(top)*.patch' ':(top)*.PATCH' 2>/dev/null || git reset -q -- '*.patch' '*.PATCH' 2>/dev/null || true
+    git commit -m "$msg" && git push -u origin "$(_current_branch)"
 }
 
 opt_sync_pull() {
@@ -282,10 +286,11 @@ opt_merge_to_main() {
         return 0
     fi
 
-    if [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then
+    if [[ -n "$(_gcp_status_no_patches)" ]]; then
         ui_warn "Working tree heeft uncommitted wijzigingen."
         if ui_confirm_action "Eerst stashen ('git stash push -u')?"; then
-            git stash push -u -m "gitmaster-pre-merge" || return 1
+            git stash push -u -m "gitmaster-pre-merge" -- ':(top)' ':(top,exclude)*.patch' ':(top,exclude)*.PATCH' 2>/dev/null \
+                || git stash push -u -m "gitmaster-pre-merge" || return 1
         else
             return 0
         fi
