@@ -920,6 +920,141 @@ media_info() {
     pause
 }
 
+_vm_normalize_path() {
+    local p="$1"
+    p="${p#\"}" ; p="${p%\"}"
+    p="${p#\'}" ; p="${p%\'}"
+    p="${p/#\~/$HOME}"
+    printf '%s' "$p"
+}
+
+_vm_apply_mp4_metadata() {
+    local file="$1"
+    shift
+    local -a meta_args=("$@")
+    local dir base tmp_file
+    dir="$(dirname "$file")"
+    base="$(basename "$file")"
+    tmp_file="${dir}/.${base}.tmp.$$.mp4"
+
+    if ffmpeg -y -v error -i "$file" -map 0 -c copy "${meta_args[@]}" "$tmp_file"; then
+        mv -f "$tmp_file" "$file"
+        echo -e "  ${GREEN}✅ Bijgewerkt:${NC} $file"
+        return 0
+    else
+        rm -f "$tmp_file"
+        echo -e "  ${RED}❌ Fout bij bewerken:${NC} $file"
+        return 1
+    fi
+}
+
+mp4_metadata_editor() {
+    echo -e "\n${CYAN}=== MP4 METADATA AANPASSEN / WISSEN ===${NC}"
+    echo -e "${YELLOW}Geef een MP4-bestand of een map (incl. submappen, lokaal of /Volumes/...):${NC}"
+    local raw_path=""
+    read -e -p "Pad (of 0 om te annuleren): " raw_path
+    [[ -z "$raw_path" || "$raw_path" == "0" || "$raw_path" == "q" ]] && return
+
+    local target_path
+    target_path="$(_vm_normalize_path "$raw_path")"
+
+    local -a files=()
+    if [[ -f "$target_path" ]]; then
+        files+=("$target_path")
+    elif [[ -d "$target_path" ]]; then
+        while IFS= read -r -d '' f; do
+            files+=("$f")
+        done < <(find "$target_path" -type f \( -iname "*.mp4" -o -iname "*.m4v" \) -print0 | sort -z)
+    else
+        echo -e "${RED}❌ Pad niet gevonden: $target_path${NC}"
+        pause
+        return
+    fi
+
+    if [[ ${#files[@]} -eq 0 ]]; then
+        echo -e "${YELLOW}⚠️ Geen MP4/M4V-bestanden gevonden in: $target_path${NC}"
+        pause
+        return
+    fi
+
+    echo -e "${GREEN}Gevonden MP4-bestanden: ${#files[@]}${NC}"
+    if [[ ${#files[@]} -eq 1 ]]; then
+        echo -e "\n${CYAN}Huidige metadata tags:${NC}"
+        ffprobe -v quiet -show_entries format_tags -of default=noprint_wrappers=1 "${files[0]}" || true
+    fi
+
+    echo -e "\n${CYAN}Kies actie:${NC}"
+    echo "1) Specifieke tag(s) aanpassen / instellen"
+    echo "2) Specifieke tag(s) wissen"
+    echo "3) ALLE metadata tags wissen"
+    echo "0) Annuleren"
+    local action=""
+    read -p "Keuze [0-3]: " action
+    [[ -z "$action" || "$action" == "0" ]] && return
+
+    local -a tag_keys=("title" "artist" "album" "date" "genre" "comment" "description" "copyright")
+    local -a meta_args=()
+
+    if [[ "$action" == "3" ]]; then
+        local confirm=""
+        read -p "Weet je zeker dat je ALLE metadata wilt wissen uit ${#files[@]} bestand(en)? (j/N): " confirm
+        [[ "$confirm" != "j" && "$confirm" != "J" ]] && return
+        meta_args=("-map_metadata" "-1")
+    elif [[ "$action" == "1" || "$action" == "2" ]]; then
+        echo -e "\n${CYAN}Beschikbare MP4 tags:${NC}"
+        echo "  1) title       (Titel)"
+        echo "  2) artist      (Artiest / Maker)"
+        echo "  3) album       (Album / Serie)"
+        echo "  4) date        (Jaar / Datum)"
+        echo "  5) genre       (Genre)"
+        echo "  6) comment     (Opmerking)"
+        echo "  7) description (Beschrijving)"
+        echo "  8) copyright   (Copyright)"
+        local tag_sel=""
+        read -p "Kies tag nummer(s) (bijv. 1 of 1 2 4): " tag_sel
+        [[ -z "$tag_sel" ]] && return
+
+        local token idx key val
+        for token in ${tag_sel//,/ }; do
+            if [[ "$token" =~ ^[1-8]$ ]]; then
+                idx=$((token - 1))
+                key="${tag_keys[$idx]}"
+                if [[ "$action" == "1" ]]; then
+                    read -p "Nieuwe waarde voor '$key': " val
+                    meta_args+=("-metadata" "${key}=${val}")
+                else
+                    meta_args+=("-metadata" "${key}=")
+                fi
+            else
+                echo -e "${YELLOW}⚠️ Ongeldige tag-keuze genegeerd: $token${NC}"
+            fi
+        done
+    else
+        echo -e "${RED}Ongeldige keuze.${NC}"
+        pause
+        return
+    fi
+
+    if [[ ${#meta_args[@]} -eq 0 ]]; then
+        echo -e "${YELLOW}Geen geldige tags geselecteerd.${NC}"
+        pause
+        return
+    fi
+
+    echo -e "\n${CYAN}Bezig met bijwerken van ${#files[@]} bestand(en)...${NC}"
+    local f ok_cnt=0 fail_cnt=0
+    for f in "${files[@]}"; do
+        if _vm_apply_mp4_metadata "$f" "${meta_args[@]}"; then
+            ((ok_cnt++))
+        else
+            ((fail_cnt++))
+        fi
+    done
+
+    echo -e "\n${GREEN}Klaar!${NC} Succesvol: ${ok_cnt}, Mislukt: ${fail_cnt}"
+    pause
+}
+
 # --- MAIN MENU ---
 while true; do
     clear
@@ -934,6 +1069,7 @@ while true; do
     echo "4) Lokaal Mediabestand Converteren (Format/Container)"
     echo "5) Media Informatie Weergeven (Metadata)"
     echo "6) Lokaal Mediabestand Audio Extraheren (Extract Audio Only)"
+    echo "7) MP4 Metadata Aanpassen / Wissen (Bestand of Map)"
     echo -e "-----------------------------------"
     echo "9) Update Afhankelijkheden (yt-dlp/ffmpeg)"
     echo "0) Terug"
@@ -947,6 +1083,7 @@ while true; do
         4) check_dependencies && convert_local_file ;;
         5) check_dependencies && media_info ;;
         6) check_dependencies && extract_local_audio ;;
+        7) check_dependencies && mp4_metadata_editor ;;
         9) update_dependencies ;;
         0|[xX]|[qQ]) exit 0 ;;
         *) echo -e "${RED}Ongeldige keuze.${NC}" ; pause ;;
