@@ -971,10 +971,11 @@ _vm_apply_mp4_metadata() {
 }
 
 mp4_metadata_editor() {
+  while true; do
     echo -e "\n${CYAN}=== MP4 METADATA AANPASSEN / WISSEN ===${NC}"
     echo -e "${YELLOW}Geef een MP4-bestand of een map (incl. submappen, lokaal of /Volumes/...):${NC}"
     local raw_path=""
-    read -e -p "Pad (of 0 om te annuleren): " raw_path
+    read -e -p "Pad (of 0 om terug te keren): " raw_path
     [[ -z "$raw_path" || "$raw_path" == "0" || "$raw_path" == "q" ]] && return
 
     local target_path
@@ -1108,6 +1109,7 @@ mp4_metadata_editor() {
 
     echo -e "\n${GREEN}Klaar!${NC} Succesvol: ${ok_cnt}, Mislukt: ${fail_cnt}"
     pause
+  done
 }
 
 # --- MAIN MENU ---
