@@ -959,7 +959,7 @@ _vm_apply_mp4_metadata() {
     base="$(basename "$file")"
     tmp_file="${dir}/.${base}.tmp.$$.mp4"
 
-    if ffmpeg -y -v error -i "$file" -map 0 -c copy "${meta_args[@]}" "$tmp_file"; then
+    if ffmpeg -y -v fatal -nostdin -i "$file" -map 0 -c copy "${meta_args[@]}" "$tmp_file"; then
         mv -f "$tmp_file" "$file"
         echo -e "  ${GREEN}✅ Bijgewerkt:${NC} $file"
         return 0
