@@ -1021,8 +1021,10 @@ mp4_metadata_editor() {
     read -p "Keuze [0-3]: " action
     [[ -z "$action" || "$action" == "0" ]] && return
 
-    local -a tag_keys=("title" "artist" "album" "date" "genre" "comment" "description" "copyright")
+    local -a tag_keys=("title" "artist" "album_artist" "album" "date" "genre" "grouping" "comment" "description" "copyright")
     local -a meta_args=()
+    local -a append_keys=()
+    local -a append_vals=()
 
     if [[ "$action" == "3" ]]; then
         local confirm=""
@@ -1031,25 +1033,35 @@ mp4_metadata_editor() {
         meta_args=("-map_metadata" "-1")
     elif [[ "$action" == "1" || "$action" == "2" ]]; then
         echo -e "\n${CYAN}Beschikbare MP4 tags:${NC}"
-        echo "  1) title       (Titel)"
-        echo "  2) artist      (Artiest / Maker)"
-        echo "  3) album       (Album / Serie)"
-        echo "  4) date        (Jaar / Datum)"
-        echo "  5) genre       (Genre)"
-        echo "  6) comment     (Opmerking)"
-        echo "  7) description (Beschrijving)"
-        echo "  8) copyright   (Copyright)"
+        echo "   1) title        (Titel)"
+        echo "   2) artist       (Artiest / Maker)"
+        echo "   3) album_artist (Album Artist)"
+        echo "   4) album        (Album / Serie)"
+        echo "   5) date         (Jaar / Datum)"
+        echo "   6) genre        (Genre)"
+        echo "   7) grouping     (Grouping)"
+        echo "   8) comment      (Opmerking)"
+        echo "   9) description  (Beschrijving)"
+        echo "  10) copyright    (Copyright)"
         local tag_sel=""
-        read -p "Kies tag nummer(s) (bijv. 1 of 1 2 4): " tag_sel
+        read -p "Kies tag nummer(s) (bijv. 1 of 1 3 6): " tag_sel
         [[ -z "$tag_sel" ]] && return
 
-        local token idx key val
+        local token idx key val mode
         for token in ${tag_sel//,/ }; do
-            if [[ "$token" =~ ^[1-8]$ ]]; then
+            if [[ "$token" =~ ^([1-9]|10)$ ]]; then
                 idx=$((token - 1))
                 key="${tag_keys[$idx]}"
                 if [[ "$action" == "1" ]]; then
                     read -p "Nieuwe waarde voor '$key': " val
+                    if [[ "$key" == "genre" || "$key" == "grouping" || "$key" == "comment" || "$key" == "description" ]]; then
+                        read -p "Bestaande '$key' [O]verschrijven of [T]oevoegen (komma-gescheiden)? [O/t]: " mode
+                        if [[ "$mode" == "t" || "$mode" == "T" ]]; then
+                            append_keys+=("$key")
+                            append_vals+=("$val")
+                            continue
+                        fi
+                    fi
                     meta_args+=("-metadata" "${key}=${val}")
                 else
                     meta_args+=("-metadata" "${key}=")
@@ -1064,7 +1076,7 @@ mp4_metadata_editor() {
         return
     fi
 
-    if [[ ${#meta_args[@]} -eq 0 ]]; then
+    if [[ ${#meta_args[@]} -eq 0 && ${#append_keys[@]} -eq 0 ]]; then
         echo -e "${YELLOW}Geen geldige tags geselecteerd.${NC}"
         pause
         return
@@ -1073,7 +1085,21 @@ mp4_metadata_editor() {
     echo -e "\n${CYAN}Bezig met bijwerken van ${#files[@]} bestand(en)...${NC}"
     local f ok_cnt=0 fail_cnt=0
     for f in "${files[@]}"; do
-        if _vm_apply_mp4_metadata "$f" "${meta_args[@]}"; then
+        local -a file_meta_args=("${meta_args[@]}")
+        if [[ ${#append_keys[@]} -gt 0 ]]; then
+            local i akey aval cur_val
+            for ((i=0; i<${#append_keys[@]}; i++)); do
+                akey="${append_keys[$i]}"
+                aval="${append_vals[$i]}"
+                cur_val="$(ffprobe -v quiet -show_entries "format_tags=${akey}" -of default=noprint_wrappers=1:nokey=1 "$f" 2>/dev/null | head -n 1)"
+                if [[ -n "$cur_val" ]]; then
+                    file_meta_args+=("-metadata" "${akey}=${cur_val}, ${aval}")
+                else
+                    file_meta_args+=("-metadata" "${akey}=${aval}")
+                fi
+            done
+        fi
+        if _vm_apply_mp4_metadata "$f" "${file_meta_args[@]}"; then
             ((ok_cnt++))
         else
             ((fail_cnt++))
