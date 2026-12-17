@@ -982,11 +982,18 @@ mp4_metadata_editor() {
 
     local -a files=()
     if [[ -f "$target_path" ]]; then
+        local bname
+        bname="$(basename "$target_path")"
+        if [[ "$bname" == .* ]] || [[ ! "${bname,,}" == *.mp4 ]]; then
+            echo -e "${YELLOW}⚠️ Overgeslagen (geen geldig .mp4-bestand of verborgen bestand): $target_path${NC}"
+            pause
+            return
+        fi
         files+=("$target_path")
     elif [[ -d "$target_path" ]]; then
         while IFS= read -r -d '' f; do
             files+=("$f")
-        done < <(find "$target_path" -type f \( -iname "*.mp4" -o -iname "*.m4v" \) -print0 | sort -z)
+        done < <(find "$target_path" -type f -iname "*.mp4" ! -name ".*" ! -path "*/.*" -print0 | sort -z)
     else
         echo -e "${RED}❌ Pad niet gevonden: $target_path${NC}"
         pause
@@ -994,7 +1001,7 @@ mp4_metadata_editor() {
     fi
 
     if [[ ${#files[@]} -eq 0 ]]; then
-        echo -e "${YELLOW}⚠️ Geen MP4/M4V-bestanden gevonden in: $target_path${NC}"
+        echo -e "${YELLOW}⚠️ Geen .mp4-bestanden gevonden in: $target_path${NC}"
         pause
         return
     fi
