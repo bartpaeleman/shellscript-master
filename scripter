@@ -55,9 +55,10 @@ show_help() {
     printf "    +dbmaster, +db, -b            [UNI] Database Tools\n"
     printf "    +webmaster, +web, -w          [UNI] Web Scaffold Tools\n"
 
-    if [[ "$OS_TYPE" == "macOS" || "$OS_TYPE" == "QNAP" || "$SHOW_ALL" == "true" ]]; then
+    if [[ "$OS_TYPE" == "macOS" || "$OS_TYPE" == "QNAP" || "$OS_TYPE" == "Linux" || "$SHOW_ALL" == "true" ]]; then
         printf "  %bSYSTEEMBEHEER:%b\n" "${CYAN}" "${NC}"
         [[ "$OS_TYPE" == "macOS" || "$SHOW_ALL" == "true" ]] && printf "    +macmaster, +mac, -m          [MAC] macOS System Maintenance\n"
+        [[ "$OS_TYPE" == "Linux" || "$SHOW_ALL" == "true" ]] && printf "    +linuxmaster, +linux, -l      [LINUX] Linux Server/Desktop Beheer\n"
         [[ "$OS_TYPE" == "QNAP"  || "$SHOW_ALL" == "true" ]] && printf "    +qnapmaster, +qnap, -q        [QNAP] Container, Share & Entware\n"
     fi
 
@@ -166,6 +167,13 @@ route_module() {
         imagemaster|image|img|p)       _run_tool "$ROOT_DIR/modules/macos/media/imagemaster" "$@" ;;
         karaokemaster|karaoke|k)       _run_tool "$ROOT_DIR/modules/macos/media/karaokemaster" "$@" ;;
         rename_ebooks|ebooks|e)        _run_tool "$ROOT_DIR/modules/macos/media/rename_ebooks" "$@" ;;
+        linux|linuxmaster|l)
+            if [[ "$OS_TYPE" != "Linux" && "$FORCE_RUN" != "true" ]]; then
+                ui_warn "Module 'linuxmaster' is alleen beschikbaar op Linux servers/desktops (huidig OS: $OS_TYPE). Gebruik --force om toch uit te voeren."
+                return 1
+            fi
+            _run_tool "$ROOT_DIR/modules/linux/linuxmaster.sh" "$@"
+            ;;
         qnap|qnapmaster|q)
             if [[ "$OS_TYPE" != "QNAP" && "$FORCE_RUN" != "true" ]]; then
                 ui_warn "Module 'qnapmaster' is alleen beschikbaar op QNAP/Linux (huidig OS: $OS_TYPE). Gebruik --force om toch uit te voeren."
@@ -184,6 +192,7 @@ _is_visible() {
     local req_os="$1"
     [[ "$SHOW_ALL" == "true" || "$req_os" == "UNI" ]] && return 0
     [[ "$req_os" == "MAC" && "$OS_TYPE" == "macOS" ]] && return 0
+    [[ "$req_os" == "LINUX" && "$OS_TYPE" == "Linux" ]] && return 0
     [[ "$req_os" == "QNAP" && "$OS_TYPE" == "QNAP" ]] && return 0
     return 1
 }
@@ -239,6 +248,7 @@ interactive_menu() {
 
         _render_cat "SYSTEEMBEHEER" \
             "MAC|macmaster|System, crontab, zshrc, cleanup" \
+            "LINUX|linuxmaster|Files, users, net, cron, system" \
             "QNAP|qnapmaster|Container Station, @Recycle, Entware"
 
         _render_cat "BESTANDS- & DATABEHEER" \

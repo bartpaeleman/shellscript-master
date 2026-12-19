@@ -8,7 +8,7 @@ Centrale, cross-platform TUI- en CLI-hub voor **macOS**, **QNAP NAS** en **Linux
 
 `scripter` detecteert automatisch het actieve besturingssysteem (`macOS`, `QNAP` of `Linux`) via `.core/os_detect.sh` en past zowel het hoofdmenu als de dependency-checks daarop aan:
 
-- **Functionele categorie-indeling:** Modules zijn gegroepeerd op taak (*Development & Ops*, *Systeembeheer*, *Bestands- & Databeheer*, *Netwerk & Cybersecurity*, *Media & Multimedia*) met compacte platformbadges (`[UNI]`, `[MAC]`, `[QNAP]`).
+- **Functionele categorie-indeling:** Modules zijn gegroepeerd op taak (*Development & Ops*, *Systeembeheer*, *Bestands- & Databeheer*, *Netwerk & Cybersecurity*, *Media & Multimedia*) met compacte platformbadges (`[UNI]`, `[MAC]`, `[LINUX]`, `[QNAP]`).
 - **Dynamische nummering:** Lege categorieën voor het actieve OS worden weggelaten; sectie- en itemnummers lopen altijd naadloos door.
 - **Universele `0`-navigatie:** In elk menu en elke sub-prompt keert `0` direct terug naar het vorige scherm (of sluit af in het hoofdmenu).
 - **Centrale Try/Catch (`ui_run_safe`):** Externe commando's worden opgevangen via `.core/ui.sh` zodat een fout nooit het script afbreekt, maar een duidelijke foutbox met exit-code toont.
@@ -26,6 +26,7 @@ Centrale, cross-platform TUI- en CLI-hub voor **macOS**, **QNAP NAS** en **Linux
 ├── modules/
 │   ├── common/             # [UNI] Cross-platform modules (git, container, db, data, text, file, web)
 │   ├── macos/              # [MAC] macsystem, security, media
+│   ├── linux/              # [LINUX] Server/Desktop beheer (files, users, net, cron, sys)
 │   └── qnap/               # [QNAP] Container Station, @Recycle cleanup, Entware
 ├── .core/                  # os_detect.sh, ui.sh, deps.sh, persist.sh
 ├── .dep/                   # Geïsoleerde Python virtual environment (.dep/.venv)
@@ -70,6 +71,7 @@ Maak `scripter` overal in de terminal beschikbaar:
 | `dbmaster` | `[UNI]` | `+dbmaster`, `+db` | `-b` | `./scripter -b check` |
 | `webmaster` | `[UNI]` | `+webmaster`, `+web` | `-w` | `./scripter -w serve 8080` |
 | `macmaster` | `[MAC]` | `+macmaster`, `+mac` | `-m` | `./scripter -m` |
+| `linuxmaster` | `[LINUX]` | `+linuxmaster`, `+linux` | `-l` | `./scripter -l info` |
 | `qnapmaster` | `[QNAP]` | `+qnapmaster`, `+qnap` | `-q` | `./scripter -q containers` |
 | `filemaster` | `[UNI]` | `+filemaster`, `+file` | `-f` | `./scripter -f rename` |
 | `datamaster` | `[UNI]` | `+datamaster`, `+data` | `-a` | `./scripter -a table data.csv` |
@@ -92,7 +94,7 @@ Maak `scripter` overal in de terminal beschikbaar:
   - `containermaster` (10 functies): `list`/`ls`, `logs`/`lg` (Ctrl+C veilig), `inspect`/`in` (`inspect_viewer.py`), `start`, `stop`, `restart`/`rs`, `shell`/`sh` (`/bin/bash` -> `/bin/sh`), `create`, `rm`, `cleanup`/`prune`.
   - `dbmaster`: `backup` (`.sql.gz` via `mysqldump`), `analyze` (`db_stats.py`), `check`.
   - `webmaster`: `scaffold` (`assets/`, `includes/`, `config/`, `index.php`), `readme` (`generate_readme.py`), `serve`.
-- **Systeembeheer:** `macmaster` (`crontab_manager`, `zshrc_editor`, `auto_cleanup`, `clear_cache`, `uninstall`, `aliases`, `tree`) & `qnapmaster` (`containers`, `cleanup`, `entware`, `persistence`, `aliases`, `tree`).
+- **Systeembeheer:** `macmaster` (`crontab_manager`, `zshrc_editor`, `auto_cleanup`, `clear_cache`, `uninstall`, `aliases`, `tree`), `linuxmaster` (`files`, `users`, `net`, `cron`, `sys`, `info`) & `qnapmaster` (`containers`, `cleanup`, `entware`, `persistence`, `aliases`, `tree`).
   - **Alias Manager (`-m aliases` / `-q aliases`):** Beheer aliassen (inclusief losse legacy-aliassen) met Tab pad-autocomplete, automatische `.bak` backup, `pyvenv` preset, Webserver/Project `prd`/`dev`/`tst` presets (`/share/Web/`, `/share/Web/DEV/`, `/share/Web/TEST/` op QNAP; `~/Sites` op macOS), **Directe Module-Aliassen** (`gitmaster`, `dockermaster`, `dbmaster`, etc.) en een **Doelbestand-kiezer** op zowel QNAP (`/share/Public/.bash_aliases`, `/share/homes/<user>/.profile`, `/root/.profile`, `/root/.bashrc`, `/etc/profile`, `/opt/etc/profile`) als macOS (`~/.zshrc`, `~/.zprofile`, `~/.bash_profile`, `~/.bashrc` + legacy `macscripts/`/`scriptmaster` opschoning).
 - **Bestands- & Databeheer:** `filemaster` (`rename`, `mkdirs`, `archive`, `cleanup`, `compare`, `sync`, `csv`, `fzf`, `large`), `datamaster` (`table`, `delimiter`, `convert`, `normalize`, `deps`), `textmaster` (`stats`, `replace`, `diff`, `merge`, `case`), `rename_ebooks`.
 - **Netwerk & Cybersecurity `[MAC]`:** `networkmaster` (interfaces, DNS, stats, web, Python tools, interactief `geotrace` configuratie-submenu, sweep, nmap), `cybermaster` (`mailtrace`, `mhdr`, `threatctx`, `mailreport`, interactieve `geotrace` & `recon` configuratie-submenu's met live status/flags; alle Markdown-rapportacties vragen vooraf de output-modus via `cyber_output_report`: `1` alleen scherm [default], `2` `.md` export, `3` beide, `0` annuleren), `intelmaster`.
