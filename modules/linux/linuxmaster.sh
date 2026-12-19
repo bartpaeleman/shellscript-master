@@ -9,6 +9,7 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 [[ -z "${OS_TYPE:-}" ]] && source "$ROOT_DIR/.core/os_detect.sh"
 source "$ROOT_DIR/.core/ui.sh"
 source "$ROOT_DIR/.core/aliases.sh"
+source "$ROOT_DIR/.core/persist.sh"
 
 _linux_editor() {
     if command -v nano >/dev/null 2>&1; then echo "nano"
@@ -455,7 +456,7 @@ linux_system_menu() {
 # --- HOOFDMENU & CLI ---
 linux_show_help() {
     printf "Usage: ./scripter +linux [submenu|info]\n"
-    printf "Submenus: files | users | net | cron | sys | aliases | info\n"
+    printf "Submenus: files | users | net | cron | sys | aliases | persist | info\n"
     printf "Zonder argumenten opent het interactieve hoofdmenu.\n"
 }
 
@@ -470,6 +471,7 @@ linux_main_menu() {
         ui_item "4" "Crontab"       "Toon, bewerk, back-up, timers"
         ui_item "5" "Systeem"       "Info, disk, services, logs, updates"
         ui_item "6" "Alias Manager" "Profielen, Presets & Legacy cleanup"
+        ui_item "7" "Persistent"    "Shell, aliases & git credentials"
         ui_item "0" "Terug"         "Terug naar Scripter Hub"
         printf "\n"
         local choice=""
@@ -481,6 +483,7 @@ linux_main_menu() {
             4) linux_cron_menu ;;
             5) linux_system_menu ;;
             6) alias_manager_menu ;;
+            7) ui_run_safe "Persistentie configureren" persist_system ;;
             0|q|Q) return 0 ;;
             *) ui_warn "Ongeldige keuze: $choice"; ui_pause ;;
         esac
@@ -495,6 +498,7 @@ case "${1:-}" in
     cron|crontab)   linux_cron_menu ;;
     sys|system)     linux_system_menu ;;
     aliases|alias)  alias_manager_menu ;;
+    persist|persistent) persist_system ;;
     info)           _sys_overview ;;
     "")             linux_main_menu ;;
     *)

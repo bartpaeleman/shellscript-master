@@ -99,6 +99,95 @@ _qnap_install_boot_restore() {
     fi
 }
 
+_persist_urlencode() {
+    local raw="$1"
+    if command -v python3 >/dev/null 2>&1; then
+        python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$raw"
+    else
+        printf '%s' "$raw"
+    fi
+}
+
+_persist_git_linux() {
+    command -v git >/dev/null 2>&1 || return 0
+
+    local cred_file="${HOME}/.git-credentials"
+    local cur_name cur_email cur_helper
+    cur_name="$(git config --global user.name 2>/dev/null || true)"
+    cur_email="$(git config --global user.email 2>/dev/null || true)"
+    cur_helper="$(git config --global credential.helper 2>/dev/null || true)"
+
+    if [[ "$cur_helper" != "store" ]]; then
+        git config --global credential.helper store
+        ui_ok "Git credential.helper set to 'store' (~/.git-credentials)."
+    else
+        ui_ok "Git credential.helper is already 'store'."
+    fi
+
+    if [[ ! -t 0 ]]; then
+        return 0
+    fi
+
+    local git_host="github.com"
+    local remote_url
+    remote_url="$(git -C "$ROOT_DIR" config --get remote.origin.url 2>/dev/null || true)"
+    if [[ "$remote_url" =~ ^https?://([^/]+)/ ]]; then
+        git_host="${BASH_REMATCH[1]}"
+    fi
+
+    if [[ -z "$cur_name" ]]; then
+        local new_name=""
+        ui_prompt_input new_name "Git gebruikersnaam (user.name, leeg = overslaan)" "" || true
+        if [[ -n "$new_name" ]]; then
+            git config --global user.name "$new_name"
+            cur_name="$new_name"
+            ui_ok "Git user.name opgeslagen: $new_name"
+        fi
+    else
+        ui_ok "Git user.name is al ingesteld: $cur_name"
+    fi
+
+    if [[ -z "$cur_email" ]]; then
+        local new_email=""
+        ui_prompt_input new_email "Git e-mailadres (user.email, leeg = overslaan)" "" || true
+        if [[ -n "$new_email" ]]; then
+            git config --global user.email "$new_email"
+            cur_email="$new_email"
+            ui_ok "Git user.email opgeslagen: $new_email"
+        fi
+    else
+        ui_ok "Git user.email is al ingesteld: $cur_email"
+    fi
+
+    if [[ -f "$cred_file" ]] && grep -q "@${git_host}$" "$cred_file" 2>/dev/null; then
+        chmod 600 "$cred_file" 2>/dev/null || true
+        ui_ok "Git credentials voor ${git_host} staan al in $cred_file."
+    else
+        local git_user="" git_pass=""
+        ui_prompt_input git_user "Git login/username voor ${git_host} (leeg = overslaan)" "$cur_name" || true
+        if [[ -n "$git_user" ]]; then
+            printf "  Git wachtwoord / token voor %s (verborgen): " "$git_host"
+            read -r -s git_pass
+            printf "\n"
+            if [[ -n "$git_pass" ]]; then
+                local enc_user enc_pass
+                enc_user="$(_persist_urlencode "$git_user")"
+                enc_pass="$(_persist_urlencode "$git_pass")"
+                touch "$cred_file" && chmod 600 "$cred_file"
+                local tmp_cred
+                tmp_cred="$(mktemp)"
+                grep -v "@${git_host}$" "$cred_file" > "$tmp_cred" 2>/dev/null || true
+                printf "https://%s:%s@%s\n" "$enc_user" "$enc_pass" "$git_host" >> "$tmp_cred"
+                mv "$tmp_cred" "$cred_file"
+                chmod 600 "$cred_file"
+                ui_ok "Git credentials voor ${git_host} persistent opgeslagen in $cred_file (chmod 600)."
+            else
+                ui_info "Geen wachtwoord/token opgegeven; credentials niet opgeslagen."
+            fi
+        fi
+    fi
+}
+
 persist_system() {
     ui_header "SCRIPTER PERSISTENCE SETUP" "System : ${CYAN}${OS_TYPE}${NC} (${ARCH})" "Target : ${CYAN}${ROOT_DIR}/scripter${NC}"
 
@@ -154,6 +243,7 @@ persist_system() {
             else
                 ui_info "Tip: Run 'sudo ln -sf \"$ROOT_DIR/scripter\" /usr/local/bin/scripter' for global access."
             fi
+            _persist_git_linux
             ui_info "Linux persistence configured. Aliases are stored in $alias_file and survive reboots."
             ui_info "Run 'source ~/.bashrc' or open a new terminal to apply."
             ;;
