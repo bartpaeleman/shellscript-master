@@ -41,6 +41,19 @@ _upsert_rc_block() {
     _persist_block | sed 's/^/    /'
 }
 
+_upsert_alias_hook() {
+    local rc_file="$1"
+    local alias_file="$2"
+    [[ -z "$rc_file" || -z "$alias_file" ]] && return 1
+    touch "$rc_file" 2>/dev/null || return 1
+    if ! grep -q "# >>> scripter-hook >>>" "$rc_file" 2>/dev/null; then
+        printf "\n# >>> scripter-hook >>>\n[ -f \"%s\" ] && . \"%s\"\n# <<< scripter-hook <<<\n" "$alias_file" "$alias_file" >> "$rc_file"
+        ui_ok "Added alias hook ($alias_file) to $rc_file"
+    else
+        ui_ok "Alias hook already present in $rc_file"
+    fi
+}
+
 _qnap_write_boot_script() {
     local boot_script="$1"
     cat > "$boot_script" <<EOF
@@ -123,14 +136,26 @@ persist_system() {
             fi
             ;;
         Linux)
+            local alias_file="${HOME}/.bash_aliases"
+            touch "$alias_file" 2>/dev/null || ui_warn "Cannot write to $alias_file"
             _upsert_rc_block "${HOME}/.bashrc"
-            [[ -f "${HOME}/.profile" ]] && _upsert_rc_block "${HOME}/.profile"
+            _upsert_alias_hook "${HOME}/.bashrc" "$alias_file"
+            if [[ -f "${HOME}/.profile" ]]; then
+                _upsert_rc_block "${HOME}/.profile"
+                _upsert_alias_hook "${HOME}/.profile" "$alias_file"
+            fi
+            if [[ -f "${HOME}/.zshrc" ]]; then
+                _upsert_rc_block "${HOME}/.zshrc"
+                _upsert_alias_hook "${HOME}/.zshrc" "$alias_file"
+            fi
             if [[ -w "/usr/local/bin" ]]; then
                 ln -sf "$ROOT_DIR/scripter" "/usr/local/bin/scripter"
                 ui_ok "Symlinked /usr/local/bin/scripter -> $ROOT_DIR/scripter"
             else
                 ui_info "Tip: Run 'sudo ln -sf \"$ROOT_DIR/scripter\" /usr/local/bin/scripter' for global access."
             fi
+            ui_info "Linux persistence configured. Aliases are stored in $alias_file and survive reboots."
+            ui_info "Run 'source ~/.bashrc' or open a new terminal to apply."
             ;;
         *)
             ui_warn "Unknown OS ($OS_TYPE). Add '$ROOT_DIR' to your PATH manually."

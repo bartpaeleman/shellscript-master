@@ -23,8 +23,11 @@ _alias_profile() {
                 fi
             fi
             ;;
+        Linux)
+            echo "${HOME}/.bash_aliases"
+            ;;
         *)
-            echo "${HOME}/.bashrc"
+            echo "${HOME}/.bash_aliases"
             ;;
     esac
 }
@@ -197,6 +200,9 @@ alias_presets_wizard() {
             if os_is_qnap; then
                 _alias_upsert "$prof" "qnapmaster" "${ROOT_DIR}/scripter +qnapmaster"
                 _alias_upsert "$prof" "sysmaster" "${ROOT_DIR}/scripter +qnapmaster"
+            elif os_is_linux; then
+                _alias_upsert "$prof" "linuxmaster" "${ROOT_DIR}/scripter +linuxmaster"
+                _alias_upsert "$prof" "sysmaster" "${ROOT_DIR}/scripter +linuxmaster"
             elif os_is_macos; then
                 _alias_upsert "$prof" "ebooks" "${ROOT_DIR}/scripter +rename_ebooks"
                 _alias_upsert "$prof" "macmaster" "${ROOT_DIR}/scripter +macmaster"
